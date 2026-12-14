@@ -1,0 +1,9 @@
+model,rule,offers,same,bet_pass,opposite
+forest,primary,695,547,143,5
+forest,strict,695,579,116,0
+linear,primary,695,506,169,20
+linear,strict,695,545,150,0
+network,primary,695,583,108,4
+network,strict,695,590,105,0
+season,primary,695,524,137,34
+season,strict,695,514,178,3

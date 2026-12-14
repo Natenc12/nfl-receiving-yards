@@ -1,0 +1,11 @@
+model,configuration,mae,selected
+season,S,25.75963807,1
+linear,X3,26.89184213,0
+linear,X4,25.48523870,0
+linear,X7,25.41745970,1
+forest,X3,26.73453473,0
+forest,X4,25.53993419,0
+forest,X7,25.49501203,1
+network,X3,26.84252662,0
+network,X4,25.66552374,0
+network,X7,24.97824181,1
