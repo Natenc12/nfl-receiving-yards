@@ -7,9 +7,9 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Circle, Rectangle
 
 ROOT = Path(__file__).resolve().parents[1]
-PAPER, INK, SOFT = "#0D2136", "#F5F9FD", "#BCCFDF"
-RULE, TRACK = "#30475D", "#354F67"
-BLUE, ORANGE, MID = "#62DAFF", "#FFAF70", "#B5CADB"
+PAPER, INK, SOFT = "#FFFFFF", "#1D2224", "#515C60"
+RULE, TRACK = "#D8DEDB", "#E0E6E3"
+TEAL, ORANGE, MID = "#007260", "#B3491C", "#59656A"
 NAMES = {
     "season": "Season average",
     "linear": "Linear regression",
@@ -94,7 +94,7 @@ def calibration():
         plot.line(x, 215, x, 606, RULE, 2)
     for key, band, color in (
         ("middle", "⅓ to under ⅔", MID),
-        ("low", "Below ⅓", BLUE),
+        ("low", "Below ⅓", TEAL),
         ("high", "⅔ or more", ORANGE),
     ):
         r = data[key]
@@ -125,7 +125,7 @@ def changes():
         f"Under the main rule, the probability methods disagreed on {passes + flips} of {total:,} decisions.",
     )
     for x, color, label in (
-        (40, BLUE, "Bet vs. pass"),
+        (40, TEAL, "Bet vs. pass"),
         (248, ORANGE, "Opposite sides"),
         (487, TRACK, "Same decision"),
     ):
@@ -140,7 +140,7 @@ def changes():
         plot.text(816, y, f"{diff} of {n}", 21, SOFT, align="right")
         plot.text(960, y - 1, f"{diff / n:.1%}", 28, INK, True, "right")
         x = 40
-        for k, color in (("bet_pass", BLUE), ("opposite", ORANGE), ("same", TRACK)):
+        for k, color in (("bet_pass", TEAL), ("opposite", ORANGE), ("same", TRACK)):
             w = int(r[k]) / n * 920
             plot.box(x, y + 25, w, 20, color)
             x += w
@@ -164,7 +164,7 @@ def all_forecasts():
         f"All eight comparisons used the same {n} receiver appearances.",
     )
     plot.text(40, 174, "Predicted chance of going over", 20, INK, True)
-    for x, c, s in ((442, ORANGE, "High (⅔ or more)"), (727, BLUE, "Low (below ⅓)")):
+    for x, c, s in ((442, ORANGE, "High (⅔ or more)"), (727, TEAL, "Low (below ⅓)")):
         plot.dot(x, 174, c, 9.5)
         plot.text(x + 20, 174, s, 21, c, True)
     plot.text(736, 223, "Actual share over the line", 19.5, INK, True, "center")
@@ -187,7 +187,7 @@ def all_forecasts():
             plot.text(277, ypos, desc, 19, SOFT)
             high, low = (float(data[name, method, g]["observed"]) for g in ("high", "low"))
             plot.line(scale(high), ypos, scale(low), ypos, SOFT, 2.5)
-            for v, c, side in ((high, ORANGE, -1), (low, BLUE, 1)):
+            for v, c, side in ((high, ORANGE, -1), (low, TEAL, 1)):
                 plot.dot(scale(v), ypos, c, 8)
                 plot.box(scale(v) + (14 if side > 0 else -92), ypos - 14, 78, 28, PAPER)
                 plot.text(
