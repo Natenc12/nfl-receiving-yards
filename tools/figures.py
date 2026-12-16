@@ -1,8 +1,10 @@
-"""Draw the study figures from the calibration and decision tables."""
+"""Draw the study figures from the published summary tables."""
 
 import csv
+from itertools import combinations
 from pathlib import Path
 
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import Circle, Rectangle
 
@@ -73,6 +75,16 @@ class Plot:
         self.ax.add_patch(mark)
 
     def save(self, name):
+        canvas = FigureCanvasAgg(self.fig)
+        canvas.draw()
+        bounds = self.fig.bbox
+        labels = [(t.get_text(), t.get_window_extent(canvas.get_renderer())) for t in self.ax.texts]
+        for label, box in labels:
+            if not all(bounds.contains(x, y) for x, y in box.get_points()):
+                raise ValueError(f"{name} clips {label!r}")
+        for (label, box), (other, second) in combinations(labels, 2):
+            if box.overlaps(second):
+                raise ValueError(f"{name} label overlap between {label!r} and {other!r}")
         self.fig.savefig(ROOT / "assets" / (name + ".png"))
 
 
@@ -211,7 +223,78 @@ def all_forecasts():
     plot.save("all-forecasts")
 
 
+def confidence():
+    """Match coverage and probability loss on exactly the same 680 appearances."""
+    import sys
+
+    sys.path.insert(0, str(ROOT))
+    from receiving_yards.confidence import load, resamples, summarize
+
+    groups = load()
+    first = next(iter(groups.values()))
+    draws = resamples(len(first))
+    n = sum(w.n for w in first)
+    plot = Plot(
+        746,
+        "A flat 50% beat all eight estimates",
+        f"{n} receiver appearances  ·  NFL Weeks 4–18, 2025  ·  Lower scores are better",
+    )
+    for x, c, label in [(52, TEAL, "Nearby outcomes"), (330, ORANGE, "Errors in thirds")]:
+        plot.dot(x, 174, c, 10)
+        plot.text(x + 23, 174, label, 21, c, True)
+    plot.line(656, 174, 698, 174, MID, 3)
+    plot.text(717, 174, "95% bootstrap range", 21, SOFT)
+    plot.line(40, 212, 960, 212, RULE, 1.4)
+    plot.text(40, 248, "Yardage forecast", 20, INK, True)
+    plot.text(362, 248, "95% ranges", 20, INK, True, "center")
+    plot.text(326, 281, "Inside", 18, SOFT, align="center")
+    plot.text(414, 281, "Width", 18, SOFT, align="center")
+    plot.text(725, 248, "Brier score", 20, INK, True, "center")
+    plot.text(960, 281, "Score", 18, SOFT, align="right")
+
+    def scale(score):
+        return 514 + 11200 * (score - 0.25)
+
+    for value in (0.25, 0.26, 0.27, 0.28):
+        x = scale(value)
+        plot.text(
+            x, 281, f"{value:.3f}", 18, INK if value == 0.25 else SOFT, value == 0.25, "center"
+        )
+        plot.line(x, 307, x, 664, INK if value == 0.25 else RULE, 2 if value == 0.25 else 1)
+    plot.text(514, 248, "Flat 50%", 20, INK, True, "center")
+    for i, (model, label) in enumerate(NAMES.items()):
+        y = 351 + 89 * i
+        plot.line(40, y - 45, 960, y - 45, RULE, 1.3)
+        plot.text(40, y, label, 20, INK, True)
+        for method, delta, color in (("neighbors", -18, TEAL), ("thirds", 18, ORANGE)):
+            v = groups[model, method]
+            summary = summarize(v, draws)
+            score = summary.curve.loss(1.0)
+            yc = y + delta
+            plot.dot(263, yc, color, 7.8)
+            plot.text(326, yc, f"{sum(w.inside for w in v) / n:.1%}", 19.5, INK, align="center")
+            plot.text(
+                414, yc, f"{sum(w.width_sum for w in v) / n:.0f} yd", 19, SOFT, align="center"
+            )
+            plot.line(scale(summary.low), yc, scale(summary.high), yc, color, 3)
+            for endpoint in (summary.low, summary.high):
+                x = scale(endpoint)
+                plot.line(x, yc - 5, x, yc + 5, color, 2)
+            plot.dot(scale(score), yc, color, 9.3)
+            plot.text(960, yc, f"{score:.4f}", 21, color, True, "right")
+    plot.line(40, 664, 960, 664, RULE, 1.5)
+    plot.text(
+        40,
+        705,
+        "Widths are averages. Whiskers show the middle 95% of 2,000 whole-week resamples.",
+        19.6,
+        SOFT,
+    )
+    plot.save("confidence")
+
+
 if __name__ == "__main__":
+    confidence()
     calibration()
     changes()
     all_forecasts()

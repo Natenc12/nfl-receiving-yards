@@ -4,7 +4,7 @@ Pass the two CSV tables to project(), then only its history and future to fit().
 Offers never enter model selection. Future outcomes stay with the caller.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 from operator import itemgetter
 from zoneinfo import ZoneInfo
@@ -55,6 +55,12 @@ def _check_offer(offer, row):
         raise ValueError(f"Expected a timestamped pre-kickoff quote for {key(row)}")
     if stamp.astimezone(ZoneInfo("America/New_York")).date() != thursday:
         raise ValueError(f"Quote outside the Thursday snapshot for {key(row)}")
+    # The source omits its time zone. The study interprets that clock as UTC.
+    update = datetime.fromisoformat(offer.get("source_last_updated", ""))
+    if update.tzinfo is None:
+        update = update.replace(tzinfo=timezone.utc)
+    if not timedelta(0) <= stamp - update < timedelta(minutes=15):
+        raise ValueError(f"Quote must be less than 15 minutes old at the snapshot for {key(row)}")
     if (offer["book"], offer["book_id"]) != ("bet365", "79") or not offer["event_id"]:
         raise ValueError(f"Unrecognized sportsbook or missing event for {key(row)}")
     if float(offer["line_yards"]) % 1 != 0.5:

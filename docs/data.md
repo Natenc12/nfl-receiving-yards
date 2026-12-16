@@ -1,6 +1,10 @@
+[Project](../README.md) · [Team study](study.md) · [Reproduction guide](reproduce.md)
+
 # Study inputs
 
-The [full analysis](../README.md) starts with two prepared CSVs. Both stay outside Git. The demo runs without them. We rebuilt both files byte for byte from cached sources. A fresh download may reflect later corrections, and the upstream archives alone omit our checks on trades, releases and absences.
+Refitting the models requires two prepared CSVs kept outside Git. The [weekly replay](confidence.md) and [demo](../examples/one_forecast.ipynb) run without them. The [worked example](study.md#three-decisions-from-one-forecast) from the original study describes one offer. The results files contain aggregate counts and scores.
+
+The team rebuilt both input files byte for byte from cached sources. A fresh download may reflect later corrections, and the upstream archives alone omit our checks on trades, releases and absences.
 
 Both tables use one row per receiver and game. Join on `game_id`, `team` and `player_id`. Keep the original row order because it breaks ties among equally close forecasts.
 
@@ -23,6 +27,21 @@ We reconstructed each Wednesday using games completed through Tuesday night, Eas
 
 Keep `season`, `week`, `forecast_date`, player name and opponent with the join keys. Never use `split` or the current game's `receiving_yards` as predictors. Match offers against **all 1,190 eligible 2025 rows**. Filtering to verified appearances first would reveal who played.
 
+## A timing check that caught a bad shortcut
+
+Can we get last game’s yards by shifting each receiver’s rows back one week? I checked 11,162 pairs of adjacent week numbers with the same receiver, team and season and a known earlier outcome. That shortcut disagreed with the three-game history 12 times. All 12 involved the same six Ravens and Steelers receivers.
+
+| Wednesday forecast | What the schedule says | What belongs in the history |
+|---|---|---|
+| December 2, 2020 | The [postponed Week 12 game](https://www.nfl.com/news/ravens-steelers-game-on-wednesday-maurkice-pouncey-on-covid-list) kicked off that afternoon. | Keep the earlier history. The Tuesday cutoff had already passed. |
+| December 9, 2020 | Both teams had also played their Week 13 games, on Monday and Tuesday. | Advance by two games. |
+
+Using the week number alone would have put a future result into six forecasts. The prepared inputs used the actual calendar and handled both Wednesdays correctly.
+
+For this review I recalculated the seven predictors on all 14,566 supplied rows from cached schedules, player and team statistics, snaps and roster records. I matched every feature and each recorded yard total or blank. The check used the original participation rules, including the documented exception for Victor Cruz’s 2016 Week 3 appearance. It accepts the team’s list of eligible rows. It cannot establish whether the historical feeds included later corrections.
+
+[Schedule reference](https://github.com/nflverse/nfldata/blob/1439c6253b0de5f8c378e21a382dbf606c6166d1/data/games.csv) · [Model input checks](../receiving_yards/forecast.py)
+
 ## Thursday offers
 
 **`bet365-receiving-yards-2025.csv` · 695 rows**
@@ -31,7 +50,9 @@ We matched [player identifiers](https://github.com/gcampb41/nfl_data-/blob/5133c
 
 Each offer needed one unambiguous bet365 line and both American prices at the same update. Preserve the book and event IDs, snapshot, update and kickoff timestamps, `line_yards`, `over_american` and `under_american`. All lines fell on half yards.
 
-Only after recording decisions did we use `participation_status` and `receiving_yards`. The 680 appearances and 15 absences support hypothetical returns. Actual sportsbook settlement remains unverified.
+The recorded updates preceded publication by 22 to 111 seconds, rounded to whole seconds. This check cannot verify when a customer could have acted on the quote.
+
+Only after recording decisions did we use `participation_status` and `receiving_yards`. The 680 appearances and 15 absences support hypothetical returns. The 680 priced appearances span 117 receivers in 207 games. Players recur across weeks. Actual sportsbook settlement remains unverified.
 
 <details>
 <summary>Archived snapshots by week and prepared file checksums</summary>

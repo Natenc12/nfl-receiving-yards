@@ -4,9 +4,12 @@ import csv
 from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
+from statistics import fmean
 
+from .confidence import resamples
 from .decisions import History, Offer, decide
-from .evaluation import changes, coverage, evaluate
+from .evaluation import changes, coverage, evaluate, prices, week_pairs, weekly
+from .ranking import rank_table
 
 RECEIVERS = "receiving-yards-model-inputs.csv"
 MARKET = "bet365-receiving-yards-2025.csv"
@@ -33,17 +36,21 @@ def write(path, rows, *, summary=False):
             writer.writerow(row)
 
 
-def decisions(validation, later, quotes, *, include_ranges=True):
+def histories_from(validation):
     """Reference distributions come exclusively from validation predictions."""
-    from .forecast import key
-
     pairs = defaultdict(list)
     for r in validation:
         if r["season"] not in ("2021", "2022"):
             raise ValueError("Expected 2021–22 reference forecasts")
         if r["selected"]:
             pairs[r["model"], r["configuration"]].append((r["prediction"], r["actual"]))
-    histories = {model: History(sample) for model, sample in pairs.items()}
+    return {model: History(sample) for model, sample in pairs.items()}
+
+
+def decisions(validation, later, quotes, *, include_ranges=True):
+    from .forecast import key
+
+    histories = histories_from(validation)
     offers = {key(q): q for q in quotes}
     ledger, ranges = [], defaultdict(dict)
     for r in later:
@@ -87,6 +94,31 @@ def decisions(validation, later, quotes, *, include_ranges=True):
     return ledger, ranges
 
 
+def neighbor_scores(validation, ledger, truth):
+    """Post-study sensitivity. Keep each fitted prediction, line and outcome fixed."""
+    histories = histories_from(validation)
+    losses = defaultdict(list)
+    for row in ledger:
+        if row["method"] != "neighbors":
+            continue
+        actual = truth[row["game_id"], row["team"], row["player_id"]]
+        if actual is None:
+            continue
+        model = row["model"]
+        line = float(row["line_yards"])
+        reference = histories[model, row["configuration"]]
+        closest = reference.samples(float(row["prediction"]), k=200)["neighbors"]
+        for k in (100, 150, 200):
+            p = sum(y > line for y in closest[:k]) / k
+            if k == 150 and p != float(row["p_over"]):
+                raise ValueError("Nearest 150 do not reproduce the saved probability")
+            losses[model, k].append((p - (actual > line)) ** 2)
+    return [
+        {"model": model, "k": k, "n": len(values), "brier": fmean(values)}
+        for (model, k), values in sorted(losses.items())
+    ]
+
+
 def fingerprint(ledger):
     """Ignore row order and floating-point display precision."""
     fields = (
@@ -108,12 +140,18 @@ def fingerprint(ledger):
 def outcomes(rows, offers):
     from .forecast import key
 
-    scored = {key(r): int(float(r["receiving_yards"])) for r in rows if r["split"] == "test"}
+    def yards(row):
+        value = row["receiving_yards"]
+        if type(value) not in (str, int):
+            raise ValueError("Expected an integer receiving yard total")
+        return int(value)
+
+    scored = {key(r): yards(r) for r in rows if r["split"] == "test"}
     result = {}
     for q in offers:
         k = key(q)
         if q["participation_status"] == "played":
-            y = int(q["receiving_yards"])
+            y = yards(q)
             if scored.get(k) != y:
                 raise ValueError(f"Yardage mismatch for {k}")
             result[k] = y
@@ -186,6 +224,9 @@ def run(data: Path, out: Path, *, with_tuned=False):
     comparison = changes(ledger)
     truth = outcomes(rows, offers)
     returns, calibration, market = evaluate(ledger, truth)
+    weeks = weekly(ledger, truth, ranges)
+    sample = {r["week"]: (r["n"], r["overs"]) for r in weeks}
+    pairs = week_pairs(ledger, truth)
     reports = {
         "selection": selection,
         "accuracy": accuracy(later, rows),
@@ -194,6 +235,11 @@ def run(data: Path, out: Path, *, with_tuned=False):
         "calibration": calibration,
         "market": market,
         "coverage": coverage(ranges, rows),
+        "weekly": weeks,
+        "prices": prices(tables["offers"], truth),
+        "week_pairs": pairs,
+        "ranking": rank_table(pairs, sample, resamples(len(sample))),
+        "neighbors": neighbor_scores(validation, ledger, truth),
     }
     dest = out / "results"
     dest.mkdir()

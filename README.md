@@ -1,55 +1,42 @@
-# One Forecast, Three Decisions
+# NFL receiving yards
 
-**NFL receiving yards** · [Read the study](docs/study.md) · [Try the example](examples/one_forecast.ipynb) · [Inspect the results](results/)
+**We tested eight ways to estimate the chance that a receiver would beat his yardage line. On the same 680 appearances, a constant 50% scored better than all eight.**
 
-Our linear regression model predicted **50.9 receiving yards** for Khalil Shakir in Week 14 of 2025. The sportsbook set the line at **49.5**. At the price offered, either side needed to win more than 52.38% of the time to be profitable.
+If a sportsbook sets the line at 49.5 yards, the receiver needs at least 50 for the over to win. We compared Wednesday forecasts with Thursday lines at bet365 in Weeks 4–18 of 2025.
 
-| How we used the forecast | What we saw | Decision |
-|---|---|---|
-| Follow the forecast directly | 50.9 is above the line | **Over** |
-| Look at 150 similar forecasts | 51.3% finished under | **Pass** |
-| Replay past errors in the same forecast range | 57.8% landed under | **Under** |
+On those 680 appearances, our 95% prediction intervals covered **94.4–96.2%** of the actual totals. They also averaged **123–135 yards wide**. A range that wide can include both 16 and 100 yards while telling us little about the chance of reaching 50.
 
-Shakir finished with 16 yards. We picked that example in hindsight. The harder question was whether we could trust those probabilities across a season.
+[Team study](docs/study.md) · [Probability checks](docs/confidence.md) · [What you can rerun](docs/reproduce.md) · [Tables](results/)
 
-## Where our confidence went wrong
+## How the probabilities scored
 
-We simulated bets on 695 offers from bet365 over 15 weeks in 2025. Our main rule picked the side with the higher expected profit and passed if neither side looked profitable. On bets where the receiver played, we expected to win **about 61%** of the time. Actual win rates ranged from **48% to 51%**.
+We used a season average, linear regression, a random forest and a neural network. We turned each forecast into a probability using [similar past forecasts or past errors](docs/study.md#three-decisions-from-one-forecast).
 
-Then we included the games we passed on. Across [four forecasts and two probability methods](docs/study.md#confidence-was-the-weak-point), the receivers we rated most likely to go over the line did so **less often** than those we rated least likely.
+The **Brier score** averages the squared difference between the predicted probability and the outcome, coded 1 for an over and 0 for an under. Lower is better.
 
-![For the neural network with nearby outcomes, the high group went over 42.9% of the time against a 72.6% estimate. The low group went over 55.9% of the time against a 28.9% estimate.](assets/calibration.png)
+A 50% forecast scores **0.2500** either way. Our scores were **0.2640–0.2699**, or 5.6–8.0% worse. Using the [relative prices](docs/confidence.md#two-benchmarks) scored 0.2499. The prices were identical on 661 of 680 scored appearances.
 
-The groups at either extreme were small. We’d need another season to see if the pattern holds. In this simulation, [all 16 strategies lost money](results/returns.csv), even with refunds for absent receivers.
+![All eight Brier scores and their week-resampled ranges exceed 0.2500. On the same 680 appearances, the 95% intervals cover 94.4–96.2% of actual yard totals.](assets/confidence.png)
 
-## How much the method mattered
+The [Thursday line](results/market.csv) missed by 25.71 yards on average. Our closest Wednesday forecast, linear regression, missed by 26.82. The line could reflect an extra day of news.
 
-We tested each receiver’s season average, linear regression, a random forest and a neural network on the same 695 offers. For each forecast we held the line, prices and decision rule fixed. Only the way we estimated the probability changed.
+## Could we fix this by being less confident?
 
-The two methods disagreed on [620 of 2,780 decisions](results/changes.csv). In **557** cases, one method would bet and the other would pass. Only **63** switched sides.
+I’m Nathan Carrillo. On a [team of four](docs/study.md#research-credits), I led the uncertainty analysis, designed the decision rules and integrated the final report. After the study, I ran two checks.
 
-![Each bar shows the full 695 offers. Changing the probability method changed 27.2% of decisions for regression, 24.6% for the season average, 21.3% for the forest and 16.1% for the network.](assets/decisions.png)
+- **Shrink the estimates.** Turning 70% into 60% and 30% into 40% improved all eight scores. On the full sample, [going all the way to 50%](docs/confidence.md#what-about-the-weights-in-between) did best.
+- **Check the ranking.** Did the forecasts give higher chances to receivers who actually went over? [Ranking scores](docs/confidence.md#could-the-models-rank-overs-above-unders) ranged from 0.462 to 0.503, where 0.500 is chance. Seven fell below 0.500. All eight methods used the same 15 weeks.
 
-## My role
-
-I’m Nathan Carrillo. I led the uncertainty and betting analysis and coordinated the paper. I chose the two probability methods, the sample of 150 similar forecasts and the rules for acting on a prediction. After we scored the bets, I asked how those rules compared with simply following the forecast. The [study](docs/study.md#every-strategy-lost-money) shows that comparison.
-
-Andrew Lee developed the baselines and regression, Josue Arias Ramirez led the forest experiments, and Bradley Harrington proposed the project, developed the original data and built the neural network. [Research credits and tools](docs/study.md#research-credits)
-
-## Try it locally
-
-With Python 3.10 or newer, run these from the repository root. No extra packages are needed.
+Replay the scores from [weekly totals](results/weekly.csv) with Python 3.10 or newer. No extra packages are needed.
 
 ```sh
-python3 -m receiving_yards demo
-python3 -m receiving_yards demo --line 44.5
+python3 -m receiving_yards score --weight 0.5
 ```
 
-The [notebook](examples/one_forecast.ipynb) walks through 12 fictional games using the [study’s decision code](receiving_yards/decisions.py). Lowering the line changes the last decision from **under** to **over**.
+Use `--weight 1` for the original probabilities, `--weight 0` for a flat 50%, or `--details` for coverage and rankings. Refitting requires [two excluded input files](docs/data.md).
 
-| Line | Forecast alone | Nearby outcomes | Errors within thirds |
-|---:|---|---|---|
-| 49.5 | Over | Pass | Under |
-| 44.5 | Over | Pass | Over |
+## Inside the team study
 
-The [headline checks](tests/test_results.py) run on the included tables and need no private data. The two original player and sportsbook files are excluded. [Data sources](docs/data.md) and [reproduction steps](docs/reproduce.md) document the full historical run.
+- **Predicting yards** · Across 3,499 appearances in 2023–25, the season average missed by 25.39 yards. The three models selected on earlier seasons saved [0.12–0.25 yards per forecast](docs/study.md#the-number-that-helped-most-was-already-a-good-forecast). All three intervals for the gain included zero.
+- **Choosing an action** · Changing only the probability method changed [620 of 2,780 decisions](docs/study.md#how-often-the-method-changed-the-bet) on 695 offers. [Try one forecast three ways](examples/one_forecast.ipynb).
+- **Scoring the simulation** · We excluded 15 absences from probability scoring and refunded them in the main simulation. [All 16 strategies lost money in simulation](docs/study.md#every-strategy-lost-money). No live bets were placed.

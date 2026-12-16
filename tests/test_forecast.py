@@ -32,6 +32,7 @@ class ProjectionTest(unittest.TestCase):
             event_id="1",
             participation_status="played",
             snapshot_published_utc="2025-09-25T09:00:00+00:00",
+            source_last_updated="2025-09-25T08:59:00",
             kickoff_eastern="2025-09-28T13:00:00-04:00",
             line_yards="44.5",
             over_american="-110",
@@ -58,6 +59,14 @@ class ProjectionTest(unittest.TestCase):
         ]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 project([self.row], [dict(self.offer, **change)])
+
+    def test_update_time_precedes_snapshot_by_less_than_fifteen_minutes(self):
+        for stamp in ["2025-09-25T08:45:00", "2025-09-25T09:00:00.001", ""]:
+            with self.subTest(stamp=stamp), self.assertRaises(ValueError):
+                project([self.row], [dict(self.offer, source_last_updated=stamp)])
+        for stamp in ["2025-09-25T08:45:00.001", "2025-09-25T09:00:00"]:
+            clean = project([self.row], [dict(self.offer, source_last_updated=stamp)])
+            self.assertEqual(len(clean["offers"]), 1)
 
     def test_duplicate_or_invalid_inputs(self):
         for rows, offers in [

@@ -141,6 +141,9 @@ def evaluate(ledger, outcomes):
 
     groups = defaultdict(list)
     for r in ledger:
+        n, over = int(r["n"]), int(r["over_count"])
+        if not 0 <= over <= n or n == 0 or float(r["p_over"]) != over / n:
+            raise ValueError("Saved probability disagrees with the sample counts")
         offer = Offer(float(r["line_yards"]), int(r["over_american"]), int(r["under_american"]))
         actual = outcomes[r["game_id"], r["team"], r["player_id"]]
         groups[r["model"], r["method"]].append((r, offer, actual))
@@ -167,6 +170,96 @@ def evaluate(ledger, outcomes):
                 }
             )
     return returns, calibration, market
+
+
+def _played(ledger, outcomes):
+    """Verify the complete offer set for each method, then score even declined offers."""
+    seen = defaultdict(set)
+    sample_error = "Each variant must cover the same offers before excluding absences"
+    for r in ledger:
+        variant = r["model"], r["method"]
+        key = r["game_id"], r["team"], r["player_id"]
+        if key not in outcomes:
+            raise ValueError(sample_error)
+        if key in seen[variant]:
+            raise ValueError(f"Duplicate offer for {variant} and {key}")
+        seen[variant].add(key)
+        actual = outcomes[key]
+        if actual is not None:
+            line = float(r["line_yards"])
+            if line % 1 != 0.5:
+                raise ValueError("Binary scoring requires a half-yard line")
+            yield r, key, variant, actual, int(actual > line)
+    if not seen or any(keys != outcomes.keys() for keys in seen.values()):
+        raise ValueError(sample_error)
+
+
+def weekly(ledger, outcomes, ranges):
+    """Reduce played offers to sufficient statistics for the confidence replay."""
+    groups = defaultdict(Counter)
+    for r, key, variant, actual, over in _played(ledger, outcomes):
+        delta = Fraction(int(r["over_count"]), int(r["n"])) - Fraction(1, 2)
+        lo, hi = ranges[variant][key]
+        groups[(*variant, int(r["week"]))].update(
+            n=1,
+            overs=over,
+            inside=int(lo <= actual <= hi),
+            width_sum=hi - lo,
+            square_sum=delta**2,
+            signed_sum=(2 * over - 1) * delta,
+        )
+    return [
+        dict(
+            model=m,
+            method=method,
+            week=w,
+            **{k: float(v) if isinstance(v, Fraction) else v for k, v in totals.items()},
+        )
+        for (m, method, w), totals in sorted(groups.items())
+    ]
+
+
+def prices(offers, outcomes):
+    """Pool the price benchmark over the season. Some weeks had just one unequal quote."""
+    groups = defaultdict(Counter)
+    for r in offers:
+        actual = outcomes[r["game_id"], r["team"], r["player_id"]]
+        if actual is None:
+            continue
+        price = Offer(float(r["line_yards"]), int(r["over_american"]), int(r["under_american"]))
+        p = price.break_even("over")
+        normalized = p / (p + price.break_even("under"))
+        over = int(actual > price.line)
+        group = "equal" if price.over == price.under else "different"
+        groups[group].update(n=1, overs=over, loss_sum=(normalized - over) ** 2)
+    return [
+        {"prices": k, "n": v["n"], "overs": v["overs"], "loss_sum": float(v["loss_sum"])}
+        for k, v in sorted(groups.items())
+    ]
+
+
+def week_pairs(ledger, outcomes):
+    """Compare every over with every under. Release counts by week, never predictions."""
+    groups = defaultdict(lambda: defaultdict(lambda: ([], [])))
+    for r, _, variant, _, over in _played(ledger, outcomes):
+        groups[variant][int(r["week"])][over].append(float(r["p_over"]))
+    counts = []
+    for (model, method), group in sorted(groups.items()):
+        for i in sorted(group):
+            for j in sorted(group):
+                overs, unders = group[i][1], group[j][0]
+                counts.append(
+                    {
+                        "model": model,
+                        "method": method,
+                        "over_week": i,
+                        "under_week": j,
+                        "pairs": len(overs) * len(unders),
+                        "higher": sum(p > q for p in overs for q in unders),
+                        "ties": sum(p == q for p in overs for q in unders),
+                    }
+                )
+    return counts
 
 
 def coverage(ranges, rows):

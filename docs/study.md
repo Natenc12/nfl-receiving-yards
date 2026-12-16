@@ -1,22 +1,24 @@
-[← Project](../README.md) · [Study inputs](data.md) · [Reproduce the analysis](reproduce.md)
+[Project](../README.md) · [Confidence experiment](confidence.md) · [Study inputs](data.md) · [Reproduction guide](reproduce.md)
 
 # A forecast of 51 yards can still favor the under
 
 *Nathan Carrillo, Andrew Lee, Josue Arias Ramirez and Bradley Harrington*
 
-Khalil Shakir needed 50 receiving yards for the over to win against Cincinnati. Our linear regression model predicted 50.91. It looked like a close call.
+Khalil Shakir needed 50 receiving yards against Cincinnati for the over to win. Our linear regression predicted 50.91. Should we have expected him to clear the line?
 
-Now imagine that one of Shakir’s past 50-yard games had been a 100-yard game. It would pull his average up. For someone betting over 49.5, the payout on those two games would be identical.
+Imagine replacing a 50-yard game in a receiver’s history with a 100-yard game. His average goes up. The number of times he reached 50 stays the same. Predicting a yardage total and predicting how often it will cross a threshold are different problems.
 
-That difference shaped our experiment. First we measured how closely we could predict a receiver’s yardage. Then we asked how often he would cross a particular line, and whether that chance was worth the price.
+We worked through both, then simulated what would have happened if we acted on the estimates. We chose Shakir’s example after seeing the result.
+
+[Predicting yards](#the-number-that-helped-most-was-already-a-good-forecast) · [Estimating probabilities](#three-decisions-from-one-forecast) · [Checking confidence](#did-higher-probabilities-mean-more-overs) · [Simulated returns](#every-strategy-lost-money)
 
 ## The number that helped most was already a good forecast
 
-We scored 3,499 receiver appearances across the 2023–25 NFL regular seasons. To qualify, a receiver needed a pass thrown his way in each of his team’s last three games. An incomplete pass counted. If he played in the next game but caught nothing, we kept the zero.
+We scored 3,499 receiver appearances in the 2023–25 regular seasons. A receiver qualified if he had a target in each of his team’s previous three games that season. Incomplete passes counted. A player who appeared without a catch got zero yards.
 
-Our first three inputs described team scoring, the receiver’s workload and the opposing defense. All three models missed by about 26.6 yards on average. Simply using the receiver’s season average missed by **25.39 yards**.
+Our first three inputs measured team scoring, receiver workload and opponent points allowed. All three models missed by about 26.6 yards on average. Simply using the receiver’s season average missed by **25.39 yards**.
 
-Seeing the 2023–25 results for the first three inputs prompted us to expand the comparison. We added the season average as a fourth input, then included the last three yard totals. Each cell below is the mean absolute error in yards. Smaller is better.
+Seeing those scores on the test seasons prompted us to add the season average as a fourth input, then the last three yard totals as well. Here is the mean absolute error in yards. Smaller is better.
 
 | Forecast | Original three | Add season average | Add last three games |
 |---|---:|---:|---:|
@@ -24,39 +26,67 @@ Seeing the 2023–25 results for the first three inputs prompted us to expand th
 | Random forest | 26.56 | 25.18 | 25.14 |
 | Neural network | 26.60 | 25.12 | 25.27 |
 
-Adding the season average saved about 1.4 yards per prediction. **Beating the average itself was harder.** With settings held fixed, the largest gain was 0.27 yards. A [paired 95% interval](../results/accuracy.csv) for that gain ran from −0.01 to +0.53 yards. All six expanded models had intervals that included zero. The seven-input models did more clearly reduce large misses, improving root mean squared error by about 0.6 yards.
+Adding the season average saved about 1.4 yards per prediction. **Beating the average itself was harder.** The largest gain with fixed settings was 0.27 yards. Its [paired 95% interval](../results/accuracy.csv) ran from −0.01 to +0.53 yards. All six expanded models had intervals that included zero. Large misses fell more consistently. The seven-input models reduced root mean squared error by about 0.6 yards.
 
-Once we had the three input sets, we used **earlier games** to pick one per model family for betting. We trained through 2020 and picked the lowest average miss within each model family in [2021–22](../results/selection.csv). Seven inputs won for all three. We then refit through 2022. Choosing the four-input network because it looked best in the table above would have let the test results influence the choice.
+**What we knew when we chose the inputs matters.** We trained through 2020 and picked the lowest [2021–22 validation error](../results/selection.csv) within each model family. Seven inputs won for all three. After refitting through 2022, the seven-input regression saved 0.25 yards per forecast, the forest 0.24 and the network 0.12, relative to the season average. The 0.27-yard gain above came from the four-input network, which validation did not select. Although earlier games chose among the options, seeing the test errors had influenced which options we tried. The expanded comparison is exploratory.
 
 ## Three decisions from one forecast
 
-For Shakir’s Week 14 game in 2025, both sides were priced at −110. A win would earn ten dollars for every eleven risked. We needed to win more than **52.38%** of the time to expect a profit.
+For Shakir’s Week 14 game in 2025, the line was 49.5 yards and both sides cost −110. A win would earn ten dollars for every eleven risked. Each side needed a win probability above **52.38%** for positive expected profit.
 
-| Approach | What the model’s history told us | Decision |
+| Approach | Evidence | Decision |
 |---|---|---|
 | Follow the forecast | 50.91 yards exceeds the 49.5 line. | **Over** |
-| Nearby outcomes | Of the 150 earlier games with the closest forecasts, 77 finished below the line. That gave the under 51.3%. | **Pass** |
-| Errors within thirds | Replaying earlier misses from the same forecast range put 436 of 754 possible totals below the line. That gave the under 57.8%. | **Under** |
+| Nearby outcomes | Of the 150 closest validation forecasts, 77 finished below the line (51.3%). | **Pass** |
+| Errors in thirds | Replaying errors from the same forecast range put 436 of 754 totals below the line (57.8%). | **Under** |
 
-The two probability estimates use the same 2021–22 games differently. The first takes what receivers actually gained after similar forecasts. We chose 150 neighbors because increasing the sample from 100 to 200 barely changed probability error in development, while bringing in less similar games.
+**Nearby outcomes** uses the actual yardage after similar predictions. We chose 150 neighbors during development. [Trying 100 or 200](confidence.md#did-150-neighbors-drive-the-result) after the study left the main finding intact.
 
-The second sorts past predictions into low, middle and high thirds. Shakir’s forecast landed in the middle. When a past receiver gained ten yards less than predicted, we subtracted ten from 50.91. We repeated that calculation for every miss in the middle third and rounded each result to whole yards.
+**Errors in thirds** sorts validation predictions into low, middle and high groups. Shakir’s prediction fell in the middle. If a receiver in that group gained ten yards less than predicted, we subtracted ten from 50.91. We repeated this for every miss and rounded to whole yards.
 
-Both approaches assume earlier receivers can tell us something about this particular game. Shakir finished with 16 yards. We picked the example knowing that outcome. The more useful test was what happened across the whole sample.
+Both approaches use the same 2,264 validation appearances. They assume errors or outcomes from similar forecasts in 2021–22 still apply after refitting and several seasons of change. Shakir finished with 16 yards. A single example tells us how the methods differ, but it cannot tell us which to trust.
+
+[Try a 12-game fictional example](../examples/one_forecast.ipynb) · [Inspect the decision code](../receiving_yards/decisions.py)
+
+## Did higher probabilities mean more overs?
+
+Our nominal 95% yardage intervals covered [94.4–96.0% of the 3,499 outcomes](../results/coverage.csv). For judging probabilities, we needed a different sample. Only 2025 had matched sportsbook lines.
+
+| Sample | Count | What we used it for |
+|---|---:|---|
+| Eligible Wednesday forecasts in 2025 | 1,190 | Look for a Thursday offer before checking who played |
+| Matched Thursday offers | 695 | Record decisions, including passes |
+| Played with a matched offer | 680 | Score probabilities, including games where we passed |
+| Absent with a matched offer | 15 | Test refunds and losses separately |
+
+We grouped each method’s 680 estimates by the predicted chance of going over. The low group was below one third, and the high group was at least two thirds. Take the neural network with nearby outcomes. In the high group the average estimate was 72.6%. Only 27 of 63 went over.
+
+![The network’s high group went over 42.9% of the time. Its low group went over 55.9% of the time, compared with an estimate of 28.9%.](../assets/calibration.png)
+
+In [all eight comparisons](../results/calibration.csv), the high group went over less often than the low group. Each extreme group had only 26 to 91 appearances. All methods shared the same outcomes. We would need fresh games to assess whether the apparent reversal persists.
+
+<details>
+<summary>Compare the high and low groups for all eight methods</summary>
+
+![Observed over rates were lower in the high group for every method. Each comparison uses a different grouping of the same 680 appearances.](../assets/all-forecasts.png)
+
+</details>
+
+**Follow-up after the team study.** The [confidence experiment](confidence.md) scores individual probabilities against a flat 50%, then tests how much the answer depends on the forecast’s strength, the week and the number of neighbors. It also recalculates interval coverage on these same 680 appearances. On that subset coverage was 94.4–96.2% and mean widths ranged from 123 to 135 yards. Across all 3,499 the widths were 114–124 yards. A separate [ranking check](confidence.md#could-the-models-rank-overs-above-unders) also found little separation between overs and unders.
 
 ## How often the method changed the bet
 
-We reconstructed 695 Thursday offers from bet365 and matched them to forecasts using information available through Tuesday night. For each offer we had the three trained models and the season average. The **primary rule** chose the side with the higher positive expected return, passing if neither side qualified or they tied.
+We matched Wednesday forecasts to Thursday bet365 offers. The **primary rule** picked the side with higher positive expected profit. A tie or two nonpositive estimates meant a pass. A **strict rule** required the chosen side’s probability to clear break-even by more than five percentage points.
 
-Changing only the probability method changed [620 of 2,780 decisions](../results/changes.csv). In 557, one method would sit out. In 63, the two would pick opposite sides. The four forecasts share the same offers, so those comparisons represent 695 opportunities.
+With the primary rule, changing only the probability method changed [620 of 2,780 decisions](../results/changes.csv). In 557, one method sat out. In 63, the two picked opposite sides. Four forecasts on each of 695 offers gave us those 2,780 comparisons.
 
-We also tried a **strict rule** that kept the chosen side only when its probability cleared break-even by more than five percentage points. This was a sensitivity check. A five-point cushion cannot guarantee that an estimate is accurate.
+![The methods disagreed on 27.2% of regression decisions, 24.6% for the season average, 21.3% for the forest and 16.1% for the network. Most disagreements were a bet versus a pass.](../assets/decisions.png)
 
 ## Every strategy lost money
 
-Four forecasts, two probability methods and two rules gave us 16 strategies. We saved their decisions before grading them. Afterward we calculated a simpler benchmark that always followed the forecast except on an exact tie.
+Four forecasts, two probability methods and two rules gave us 16 strategies. We saved their decisions before grading. Afterward we added a simpler benchmark that followed the forecast except on an exact tie.
 
-**Hypothetical return per dollar staked**, including refunds for absences
+Each cell is the [simulated return per dollar staked](../results/returns.csv), including stakes refunded for absences.
 
 | Forecast | Direct | Nearby | Thirds | Nearby, strict | Thirds, strict |
 |---|---:|---:|---:|---:|---:|
@@ -65,32 +95,26 @@ Four forecasts, two probability methods and two rules gave us 16 strategies. We 
 | Random forest | −7.49% | −6.25% | −8.97% | −2.86% | −7.89% |
 | Neural network | −6.13% | −4.59% | −5.13% | −0.76% | −4.16% |
 
-Fourteen strategies lost less per dollar than following the same forecast directly. Both the games selected and the sides chosen could change, so we cannot credit the improvement to passing alone.
+The primary rule picked bets with an estimated win rate around 61% on appearances. Actual win rates ranged from 48% to 51%. Because selection itself favors high estimates, we also scored all 680 appearances above.
 
-The closest finish came from regression with errors within thirds and the strict rule. It won 177 bets and lost 162. The wins earned just under 161 units, leaving us **1.09 units down**. Resampling whole weeks gave a [95% interval of −8.71% to +8.24%](../results/returns.csv) for its return. A ranking based on 15 weeks is fragile.
+Fourteen strategies lost less per dollar than following their own forecast directly. Both the games and the sides could change, so we cannot credit the improvement to passing alone.
 
-## Confidence was the weak point
+The closest finish came from regression with errors in thirds and the strict rule. It won 177 bets and lost 162. The wins earned just under 161 units, leaving us **1.09 units down**. Resampling whole weeks gave a 95% interval of −8.71% to +8.24% for the return. That uncertainty matters more than the ranking.
 
-Our [95% yardage ranges](../results/coverage.csv) contained the actual result about as often as intended. But they averaged 114 to 124 yards wide. A range that contains both 16 and 100 yards offers little guidance about which side of 49.5 will win.
+## What else we tried
 
-For each method, we grouped all 680 offers where the receiver played by the estimated chance of going over. We included the games we passed on. A low estimate was below one third. A high estimate was at least two thirds. With the neural network and nearby outcomes, we expected the high group to go over about 73% of the time. Only 27 of 63 did.
+**Tuning the forest.** In a [separate experiment](../results/tuned/), the seven-input 500-tree forest had the lowest average error at 25.05 yards. Its gain over the season average was 0.34 yards, with a paired 95% interval of 0.04 to 0.64. It still lost under all five decision rules. This follow-up reused the same test seasons.
 
-![Across all four forecasts and both probability methods the high group went over less often than the low group. Each analysis covers the same 680 appearances.](../assets/all-forecasts.png)
+**Comparing the line.** On the 680 priced appearances, the [Thursday line](../results/market.csv) missed by 25.71 yards on average. The best original Wednesday forecast missed by 26.82. The extra day may matter. We do not know what information the sportsbook used.
 
-In [all eight comparisons](../results/calibration.csv), the high group went over less often than the low group. The small groups at the extremes make the size of the reversal uncertain. Among the bets our primary rule selected, we expected to win about 61% of the time. We won 48% to 51%.
+**What would change our conclusion?** We found no evidence strong enough to justify betting. We simulated one book over 15 weeks after the season ended. Actual settlement of the 15 absences was unverified. Counting them as losses made every strategy worse.
 
-## What would change our conclusion?
-
-In a [separate experiment](../results/tuned/), we tuned a 500-tree forest for each input set. Its seven-input version missed by 25.05 yards, the lowest average error in the wider study. Its gain over the season average was 0.34 yards, with a paired 95% interval from 0.04 to 0.64. It still lost under all five ways of acting on the forecast. In a second follow-up, the [Thursday line](../results/market.csv) itself averaged 25.71 yards of error on the 680 priced appearances. The best of our original Wednesday forecasts missed by 26.82. We recorded the line a day after our forecast cutoff. We do not know what information the sportsbook used.
-
-We found **no evidence strong enough to justify betting**. These results cover one book and 15 weeks. Actual settlement of the 15 absences was unverified. Counting them as losses made every strategy worse. We ran the simulation after the season ended. Saving the decisions before grading kept the scoring step separate, but a live test on a new season would be stronger evidence.
-
-With more historical lines, we would train a classifier to estimate the chance of going over directly. We would check whether a forecast of 60% actually comes true about six times in ten on a new season, using prices available at the same time as the forecasts.
+With earlier lines, we could train a classifier to estimate the probability of going over directly. We would compare it with the prices available at the same time, choose its settings on earlier seasons and evaluate once on a new season.
 
 ## Research credits
 
 Nathan Carrillo led the uncertainty study, decision rules and report integration. Andrew Lee developed the baselines and regressions. Josue Arias Ramirez designed the forest experiments and tuning search. Bradley Harrington proposed the project, developed the original data and built the neural network.
 
-We used AI tools to help design experiments, prepare data, implement and run the analysis, draft and edit the paper, and check results. This edition presents the team’s research with a new Python implementation and a separate teaching example.
+We used AI tools to help design experiments, prepare data, implement and run the analysis, draft and edit the paper, and check results. This edition presents the team’s research with a new Python implementation and a separate teaching example. Nathan’s follow-up examines the weekly probabilities, the ranking of overs and unders, and how results change with 100, 150 or 200 neighbors. These checks used the original outcomes after the team finished grading.
 
-[Data sources and eligibility](data.md) · [Methods and reproduction](reproduce.md) · [All results](../results/)
+[Study inputs](data.md) · [Reproduction guide](reproduce.md) · [All results](../results/)
